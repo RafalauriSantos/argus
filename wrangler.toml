@@ -7,7 +7,8 @@ workers_dev = true
 enabled = true
 
 [triggers]
-crons = ["0,5,10,15,20,25,30,35,40,45,50,55 * * * *"]
+# 09:00 e 18:00 de Brasília (UTC-3, sem horário de verão)
+crons = ["0 12,21 * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -47,7 +48,8 @@ workers_dev = true
 enabled = true
 
 [env.production.triggers]
-crons = ["0,5,10,15,20,25,30,35,40,45,50,55 * * * *"]
+# 09:00 e 18:00 de Brasília (UTC-3, sem horário de verão)
+crons = ["0 12,21 * * *"]
 
 [[env.production.d1_databases]]
 binding = "DB"
