@@ -318,7 +318,7 @@ const worker = {
         console.error(JSON.stringify({ event: "scheduled_dispatch_failed", errorName }));
       }
     }
-    // Despacha notificações pendentes do Neon PostgreSQL para o Telegram
+    // Despacha notificações pendentes do Neon PostgreSQL para o Telegram (09:00 e 18:00 de Brasília)
     if (env.DATABASE_URL && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_DESTINATION) {
       try {
         const { PostgresStore } = await import("./storage/postgres-store");
@@ -369,15 +369,16 @@ const worker = {
         console.error(JSON.stringify({ event: "neon_outbox_dispatch_failed", errorName }));
       }
     }
-    if (scheduledAt.getUTCHours() === 3 && scheduledAt.getUTCMinutes() === 0) {
+    // Retenção roda no horário da manhã (09:00 de Brasília = 12:00 UTC)
+    if (scheduledAt.getUTCHours() === 12 && scheduledAt.getUTCMinutes() === 0) {
       await runRetention(env.DB, {
         operationalEventsDays: 30,
         obsoleteObservationsDays: 14,
         batchSize: 100,
       }, { now: scheduledAt });
     }
-    // Dispara relatório diário de funil às 23:00 UTC (20:00 Horário de Brasília)
-    if (scheduledAt.getUTCHours() === 23 && scheduledAt.getUTCMinutes() === 0) {
+    // Relatório diário de funil no horário da noite (18:00 de Brasília = 21:00 UTC)
+    if (scheduledAt.getUTCHours() === 21 && scheduledAt.getUTCMinutes() === 0) {
       if (env.DATABASE_URL && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_DESTINATION) {
         try {
           const { PostgresStore } = await import("./storage/postgres-store");
