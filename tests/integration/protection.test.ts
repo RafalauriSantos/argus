@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../../src/index";
 import * as neon from "../../src/storage/neon";
 import { recordOperationalEvent } from "../../src/storage/d1";
+import { formatTelegramAlert } from "../../src/notifications/telegram";
 import { formatFriendlyTelegramJobReply } from "../../src/notifications/telegram-friendly";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -22,6 +23,13 @@ describe("proteções", () => {
     expect(reply).toContain("Dev &lt;Jr&gt; &amp; Cia");
     expect(reply).toContain("A&lt;B");
     expect(reply).toContain('href="https://x.com/?a=1&amp;b=2"');
+  });
+
+  it("escapa também o alerta do caminho D1", () => {
+    const text = formatTelegramAlert({ title: "Dev <Jr>", organization: "A&B", location: "<x>", url: "https://x.com/?a=1&b=2", stage: "final" });
+    expect(text).toContain("Dev &lt;Jr&gt;");
+    expect(text).toContain("A&amp;B");
+    expect(text).not.toContain("<");
   });
 
   it("avisa no Telegram quando houve falha ao gravar no banco", async () => {
