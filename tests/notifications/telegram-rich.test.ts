@@ -59,6 +59,7 @@ describe("Slice 5: Telegram Rich Job Card & Webhook Inbox", () => {
     const { default: worker } = await import("../../src/index");
     const fakeEnv = {
       OPERATIONS_TOKEN: "valid-secret-token",
+      TELEGRAM_DESTINATION: "123",
       DATABASE_URL: undefined, // sem db para teste de rota
     };
 
@@ -127,5 +128,31 @@ describe("Slice 5: Telegram Rich Job Card & Webhook Inbox", () => {
     expect(cmdData.command).toBe("/ajuda");
     expect(cmdData.reply).toContain("Comandos disponíveis");
   });
-});
 
+  it("ignora mensagens de um chat que não é o dono do bot", async () => {
+    const { default: worker } = await import("../../src/index");
+    const env = { OPERATIONS_TOKEN: "s", TELEGRAM_DESTINATION: "123" };
+    const request = new Request("https://haadar.internal/telegram/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "s" },
+      body: JSON.stringify({ message: { message_id: 1, chat: { id: 999999 }, text: "/ajuda" } }),
+    });
+
+    const response = await worker.fetch(request, env as any, {} as any);
+
+    expect(await response.json()).toEqual({ status: "ignored", reason: "unauthorized_chat" });
+  });
+
+  it("recusa tudo quando o segredo do webhook não está configurado", async () => {
+    const { default: worker } = await import("../../src/index");
+    const request = new Request("https://haadar.internal/telegram/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: { message_id: 1, chat: { id: 123 }, text: "/ajuda" } }),
+    });
+
+    const response = await worker.fetch(request, { TELEGRAM_DESTINATION: "123" } as any, {} as any);
+
+    expect(response.status).toBe(401);
+  });
+});

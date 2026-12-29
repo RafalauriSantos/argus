@@ -270,3 +270,32 @@ describe("persistent queue lifecycle", () => {
     expect(round?.status).toBe("partial");
   });
 });
+
+describe("falha no Neon em uma vaga", () => {
+  it("ainda processa as demais e mantém o retry da tarefa", async () => {
+    const task = await createTask("2026-12-29T00:00:00.000Z", "neon-failure");
+    const base = { sourceId: "test", title: "Arquiteto de Software Sênior", observedAt: "2026-12-29T00:00:00.000Z", queryId: task.queryId, originKind: "real" as const };
+    const twoVacancies: SourceAdapter = {
+      id: "test",
+      async discover() {
+        return {
+          sourceId: "test",
+          observations: ["a", "b"].map((id) => ({ ...base, sourceVacancyId: id, canonicalUrl: `https://jobs.example/${id}`, fingerprint: `neon-failure-${id}` })),
+          diagnostics: [],
+        };
+      },
+    };
+    const seen: string[] = [];
+    const postgresStore = {
+      async recordRejection(input: { sourceJobId: string }) {
+        seen.push(input.sourceJobId);
+        if (input.sourceJobId === "a") throw new Error("neon indisponível");
+      },
+    };
+
+    const result = await consumeMessage({ db: env.DB, task, queueAttempts: 1, adapters: { "neon-failure": twoVacancies }, maxAttempts: 4, postgresStore: postgresStore as any });
+
+    expect(seen).toEqual(["a", "b"]);
+    expect(result.action).toBe("retry");
+  });
+});

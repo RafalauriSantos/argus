@@ -120,7 +120,9 @@ const worker = {
       }
       const { checkDatabaseHealth } = await import("./storage/neon");
       const health = await checkDatabaseHealth(env.DATABASE_URL);
-      return Response.json({ service: "argus", database: health }, { status: health.connected ? 200 : 503 });
+      // Rota pública: não devolve versão nem mensagem de erro do banco.
+      if (!health.connected) console.error(JSON.stringify({ event: "health_db_failed", error: health.error?.slice(0, 300) }));
+      return Response.json({ service: "argus", database: { connected: health.connected } }, { status: health.connected ? 200 : 503 });
     }
     if (pathname === "/health/operations") {
       if (!env.DB || !env.OPERATIONS_TOKEN || request.headers.get("authorization") !== `Bearer ${env.OPERATIONS_TOKEN}`) {
@@ -187,7 +189,7 @@ const worker = {
     }
     if (pathname === "/telegram/webhook" && request.method === "POST") {
       const secretHeader = request.headers.get("x-telegram-bot-api-secret-token");
-      if (env.OPERATIONS_TOKEN && secretHeader !== env.OPERATIONS_TOKEN) {
+      if (!env.OPERATIONS_TOKEN || secretHeader !== env.OPERATIONS_TOKEN) {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
       try {
@@ -196,6 +198,11 @@ const worker = {
         const parsed = parseTelegramWebhookUpdate(body);
         if (!parsed.valid || !parsed.chatId) {
           return Response.json({ status: "ignored", reason: "no_valid_action" });
+        }
+        // Bot pessoal: só o chat do dono é atendido. Responde 200 para o Telegram não reenviar.
+        if (parsed.chatId !== env.TELEGRAM_DESTINATION) {
+          console.warn(JSON.stringify({ event: "telegram_unauthorized_chat" }));
+          return Response.json({ status: "ignored", reason: "unauthorized_chat" });
         }
 
         // 1. Tratamento de Comandos Interativos (/start, /relatorio, /status, /ultimas, etc.)
@@ -318,6 +325,24 @@ const worker = {
         console.error(JSON.stringify({ event: "scheduled_dispatch_failed", errorName }));
       }
     }
+    // Avisa o dono quando vagas deixaram de ser gravadas desde o cron anterior (15h de manhã, 9h à noite)
+    if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_DESTINATION) {
+      try {
+        const hours = scheduledAt.getUTCHours() === 12 ? 15 : 9;
+        const since = new Date(scheduledAt.getTime() - hours * 3_600_000).toISOString();
+        const failed = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM operational_events WHERE event_type = 'neon_ingest_failed' AND created_at >= ?",
+        ).bind(since).first<{ total: number }>();
+        if (failed && failed.total > 0) {
+          await createTelegramClient(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DESTINATION).send(
+            `⚠️ Argus: falha no banco ao gravar vagas (${failed.total} vez(es)). Verifique os logs.`,
+          );
+        }
+      } catch (error) {
+        const errorName = error instanceof Error ? error.name : "UnknownError";
+        console.error(JSON.stringify({ event: "failure_warning_failed", errorName }));
+      }
+    }
     // Despacha notificações pendentes do Neon PostgreSQL para o Telegram (09:00 e 18:00 de Brasília)
     if (env.DATABASE_URL && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_DESTINATION) {
       try {
@@ -367,6 +392,9 @@ const worker = {
       } catch (error) {
         const errorName = error instanceof Error ? error.name : "UnknownError";
         console.error(JSON.stringify({ event: "neon_outbox_dispatch_failed", errorName }));
+        await createTelegramClient(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DESTINATION)
+          .send("⚠️ Argus: falha no banco ao buscar as vagas para envio. Verifique os logs.")
+          .catch(() => {});
       }
     }
     // Retenção roda no horário da manhã (09:00 de Brasília = 12:00 UTC)

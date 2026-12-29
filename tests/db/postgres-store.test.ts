@@ -1,15 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PostgresStore } from "../../src/storage/postgres-store";
-import { env } from "cloudflare:test";
+import { createTestDatabase } from "../helpers/pglite-neon";
+
+const database = await createTestDatabase();
+vi.mock("../../src/storage/neon", () => ({ getDatabaseClient: () => database.sql }));
 
 describe("Slice 1 — PostgresStore: Deduplicação e Rejeições no Neon", () => {
-  const dbUrl = (env as any).DATABASE_URL;
+  const dbUrl = "postgres://pglite";
 
   it("não duplica a mesma vaga ao ser inserida duas vezes", async () => {
-    if (!dbUrl) {
-      console.warn("DATABASE_URL não disponível no ambiente de teste, pulando teste live do Neon.");
-      return;
-    }
     const store = new PostgresStore(dbUrl);
     const testFingerprint = "fp_test_" + Date.now();
 
@@ -44,7 +43,6 @@ describe("Slice 1 — PostgresStore: Deduplicação e Rejeições no Neon", () =
   });
 
   it("incrementa contador de rejeições em vez de criar novas linhas duplicadas", async () => {
-    if (!dbUrl) return;
     const store = new PostgresStore(dbUrl);
     const jobId = "job_rej_" + Date.now();
 

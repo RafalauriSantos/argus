@@ -1,4 +1,5 @@
 import type { JudgeEvaluationResult } from "../ai/llm-judge";
+import { escapeHtml } from "./html";
 
 export interface ExtractedJobDetails {
   title: string;
@@ -78,8 +79,11 @@ export function extractJobDetailsFromMessage(rawText: string, canonicalUrl: stri
  * Remove termos técnicos frios como "heuristic_fallback", "APPLY_NOW" ou "Score atribuído".
  */
 export function formatFriendlyTelegramJobReply(options: FriendlyJobReplyOptions): string {
-  const { status, isNew, title, organization, score, canonicalUrl, rejectionReason, judgeResult } = options;
-  const company = organization || "Empresa";
+  const { status, isNew, score, judgeResult } = options;
+  const title = escapeHtml(options.title);
+  const company = escapeHtml(options.organization || "Empresa");
+  const canonicalUrl = escapeHtml(options.canonicalUrl);
+  const rejectionReason = options.rejectionReason ? escapeHtml(options.rejectionReason) : undefined;
 
   // 1. Vaga já cadastrada no radar (Anti-duplicidade)
   if (status === "ACCEPTED" && !isNew) {
@@ -103,10 +107,10 @@ export function formatFriendlyTelegramJobReply(options: FriendlyJobReplyOptions)
 
     if (judgeResult) {
       if (judgeResult.matchedEvidence && judgeResult.matchedEvidence.length > 0) {
-        lines.push(`✨ <b>Pontos fortes:</b> ${judgeResult.matchedEvidence.join(", ")}`);
+        lines.push(`✨ <b>Pontos fortes:</b> ${escapeHtml(judgeResult.matchedEvidence.join(", "))}`);
       }
       if (judgeResult.trainableGaps && judgeResult.trainableGaps.length > 0) {
-        lines.push(`📚 <b>Estudar:</b> ${judgeResult.trainableGaps.join(", ")}`);
+        lines.push(`📚 <b>Estudar:</b> ${escapeHtml(judgeResult.trainableGaps.join(", "))}`);
       }
       if (
         (judgeResult.matchedEvidence && judgeResult.matchedEvidence.length > 0) ||

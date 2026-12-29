@@ -1,12 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PostgresStore } from "../../src/storage/postgres-store";
-import { env } from "cloudflare:test";
+import { createTestDatabase } from "../helpers/pglite-neon";
+
+const database = await createTestDatabase();
+vi.mock("../../src/storage/neon", () => ({ getDatabaseClient: () => database.sql }));
 
 describe("Slice 12: Neon Outbox Dispatcher (CR-12.1)", () => {
-  const dbUrl = (env as any).DATABASE_URL;
+  const dbUrl = "postgres://pglite";
 
   it("CR-12.1: busca notificações pendentes, incrementa tentativas e marca como sent", async () => {
-    if (!dbUrl) return;
     const store = new PostgresStore(dbUrl);
     const testKey = "test_alert_" + Date.now();
 

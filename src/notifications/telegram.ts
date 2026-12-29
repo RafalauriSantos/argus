@@ -1,3 +1,5 @@
+import { escapeHtml } from "./html";
+
 export interface TelegramAlertCard {
   title: string;
   organization?: string | null;
@@ -13,7 +15,7 @@ export interface TelegramClient {
 }
 
 function bounded(value: string | null | undefined, limit: number): string {
-  return (value ?? "não informado").replace(/[\r\n]+/g, " ").trim().slice(0, limit);
+  return escapeHtml((value ?? "não informado").replace(/[\r\n]+/g, " ").trim().slice(0, limit));
 }
 
 function sourceLabel(source: string | null | undefined): string {
@@ -24,7 +26,7 @@ function sourceLabel(source: string | null | undefined): string {
 export function formatTelegramAlert(card: TelegramAlertCard): string {
   const heading = card.stage === "provisional" ? "🔔 Nova vaga — sinal inicial" : "🔔 Nova vaga encontrada";
   const text = [heading, `💼 ${bounded(card.title, 500)}`, `🏢 Empresa: ${bounded(card.organization, 250)}`,
-    `📍 Local: ${bounded(card.location, 250)}`, `🔎 Fonte: ${sourceLabel(card.source)}`, `🔗 ${card.url.slice(0, 1_500)}`,
+    `📍 Local: ${bounded(card.location, 250)}`, `🔎 Fonte: ${sourceLabel(card.source)}`, `🔗 ${escapeHtml(card.url.slice(0, 1_500))}`,
     "🤖 Enviado por Argus"].join("\n");
   return text.slice(0, 4_096);
 }
