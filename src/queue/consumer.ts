@@ -75,6 +75,8 @@ export async function consumeMessage(input: ConsumerInput): Promise<ConsumeActio
 
   try {
     const adapterResult = await adapter.discover(input.task);
+    // Uma vaga com erro no Neon não pode impedir as demais; o erro é relançado depois para manter o retry.
+    let ingestFailure: unknown;
     for (const observation of adapterResult.observations) {
       const persistedObservation = {
         ...observation,
@@ -85,21 +87,32 @@ export async function consumeMessage(input: ConsumerInput): Promise<ConsumeActio
       const vacancyId = await persistCanonicalObservation(input.db, persistedObservation);
       if (input.postgresStore && persistedObservation.originKind === "real") {
         const pipeline = new IngestPipeline(input.postgresStore);
-        await pipeline.processObservation({
-          sourceId: observation.sourceId,
-          sourceVacancyId: observation.sourceVacancyId || observation.canonicalUrl,
-          canonicalUrl: observation.canonicalUrl,
-          title: observation.title,
-          organization: observation.organization,
-          location: observation.location,
-          workModel: observation.workModel,
-          descriptionSummary: observation.descriptionSummary,
-          publishedAt: observation.publishedAt,
-          queryId: observation.queryId,
-          observedAt: observation.observedAt,
-          fingerprint: observation.fingerprint,
-          roundId: input.task.roundId,
-        });
+        try {
+          await pipeline.processObservation({
+            sourceId: observation.sourceId,
+            sourceVacancyId: observation.sourceVacancyId || observation.canonicalUrl,
+            canonicalUrl: observation.canonicalUrl,
+            title: observation.title,
+            organization: observation.organization,
+            location: observation.location,
+            workModel: observation.workModel,
+            descriptionSummary: observation.descriptionSummary,
+            publishedAt: observation.publishedAt,
+            queryId: observation.queryId,
+            observedAt: observation.observedAt,
+            fingerprint: observation.fingerprint,
+            roundId: input.task.roundId,
+          });
+        } catch (error) {
+          ingestFailure ??= error;
+          console.error(JSON.stringify({
+            event: "neon_ingest_failed",
+            sourceId: observation.sourceId,
+            sourceVacancyId: observation.sourceVacancyId,
+            errorName: error instanceof Error ? error.name : "UnknownError",
+            errorMessage: error instanceof Error ? error.message.slice(0, 300) : undefined,
+          }));
+        }
       }
       if (persistedObservation.originKind === "real") {
         const discoveryQuery = initialQueries.find((query) => query.id === observation.queryId);
@@ -141,6 +154,7 @@ export async function consumeMessage(input: ConsumerInput): Promise<ConsumeActio
         }
       }
     }
+    if (ingestFailure) throw ingestFailure;
     for (const diagnostic of adapterResult.diagnostics) {
       await recordOperationalEvent(input.db, {
         eventKey: `task:${input.task.id}:diagnostic:${diagnostic.kind}:${input.queueAttempts}`,

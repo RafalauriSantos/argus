@@ -187,7 +187,7 @@ const worker = {
     }
     if (pathname === "/telegram/webhook" && request.method === "POST") {
       const secretHeader = request.headers.get("x-telegram-bot-api-secret-token");
-      if (env.OPERATIONS_TOKEN && secretHeader !== env.OPERATIONS_TOKEN) {
+      if (!env.OPERATIONS_TOKEN || secretHeader !== env.OPERATIONS_TOKEN) {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
       try {
@@ -196,6 +196,10 @@ const worker = {
         const parsed = parseTelegramWebhookUpdate(body);
         if (!parsed.valid || !parsed.chatId) {
           return Response.json({ status: "ignored", reason: "no_valid_action" });
+        }
+        // Bot pessoal: só o chat do dono é atendido. Responde 200 para o Telegram não reenviar.
+        if (parsed.chatId !== env.TELEGRAM_DESTINATION) {
+          return Response.json({ status: "ignored", reason: "unauthorized_chat" });
         }
 
         // 1. Tratamento de Comandos Interativos (/start, /relatorio, /status, /ultimas, etc.)

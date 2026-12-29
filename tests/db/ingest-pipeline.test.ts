@@ -1,13 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IngestPipeline } from "../../src/discovery/ingest-pipeline";
 import { PostgresStore } from "../../src/storage/postgres-store";
-import { env } from "cloudflare:test";
+import { createTestDatabase } from "../helpers/pglite-neon";
+
+const database = await createTestDatabase();
+vi.mock("../../src/storage/neon", () => ({ getDatabaseClient: () => database.sql }));
 
 describe("Slice 3: Ingest Pipeline (Adapters -> Scope Analyzer -> Neon)", () => {
-  const dbUrl = (env as any).DATABASE_URL;
+  const dbUrl = "postgres://pglite";
 
   it("CR-3.1 & CR-3.3: processa observação aprovada, salva no Neon e enfileira no Outbox", async () => {
-    if (!dbUrl) return;
     const store = new PostgresStore(dbUrl);
     const pipeline = new IngestPipeline(store);
 
@@ -50,7 +52,6 @@ describe("Slice 3: Ingest Pipeline (Adapters -> Scope Analyzer -> Neon)", () => 
   });
 
   it("CR-3.2: processa observação rejeitada (Sênior) e grava descarte sem duplicar", async () => {
-    if (!dbUrl) return;
     const store = new PostgresStore(dbUrl);
     const pipeline = new IngestPipeline(store);
     const seniorJobId = "job_sr_" + Date.now();

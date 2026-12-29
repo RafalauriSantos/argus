@@ -70,13 +70,20 @@ export class PostgresStore {
         last_observed_at = NOW();
     `;
 
-    // 3. Registrar a ocorrência na rodada atual
+    // 3. Registrar a ocorrência na rodada atual.
+    // As rodadas vivem no D1: se a rodada não existir no Neon, gravamos NULL em vez de violar a FK.
+    // O NOT EXISTS é necessário porque a UNIQUE não considera dois NULL como iguais.
     await this.sql`
       INSERT INTO haadar.vacancy_occurrences (
         vacancy_id, round_id, source_id, source_vacancy_id, query_id, observed_url, observed_at
-      ) VALUES (
-        ${vacancyId}, ${input.roundId ?? null}, ${input.sourceId}, ${input.sourceVacancyId},
-        ${input.queryId}, ${input.canonicalUrl}, NOW()
+      )
+      SELECT ${vacancyId}::text, r.id, ${input.sourceId}::text, ${input.sourceVacancyId}::text,
+        ${input.queryId}::text, ${input.canonicalUrl}::text, NOW()
+      FROM (SELECT (SELECT id FROM haadar.discovery_rounds WHERE id = ${input.roundId ?? null}::text) AS id) AS r
+      WHERE NOT EXISTS (
+        SELECT 1 FROM haadar.vacancy_occurrences o
+        WHERE o.vacancy_id = ${vacancyId}::text AND o.query_id = ${input.queryId}::text
+          AND o.source_id = ${input.sourceId}::text AND o.round_id IS NOT DISTINCT FROM r.id
       )
       ON CONFLICT (vacancy_id, round_id, query_id, source_id) DO NOTHING;
     `;
