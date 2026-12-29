@@ -147,11 +147,13 @@ export class IngestPipeline {
       roundId: obs.roundId,
     });
 
-    // 6. Se foi recém-inserida e atingiu o piso de relevância (score >= 60), enfileira no Outbox do Telegram
+    // 6. Acima do piso de relevância (score >= 60), enfileira no Outbox do Telegram.
+    // Não depende de ser nova: uma falha após salvar a vaga precisa ser recuperada na nova tentativa.
+    // A chave "alert:<id>" impede aviso repetido.
     let outboxEnqueued = false;
     const finalScore = judgeResult ? judgeResult.score : scope.score;
 
-    if (upsert.inserted && finalScore >= 60) {
+    if (finalScore >= 60) {
       const outboxPayload = {
         title: `${vacancy.title} · ${vacancy.organization || "Empresa"}`,
         organization: vacancy.organization,

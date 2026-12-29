@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - "feat/**"
-      - "fix/**"
   pull_request:
     branches:
       - main
@@ -42,7 +40,5 @@ jobs:
       - name: 3. Cloudflare Worker Bundle & Dry-Run Validation
         run: npx wrangler deploy --dry-run --env=""
 
-      - name: 4. Full Test Suite Execution (Vitest on Miniflare & Neon)
+      - name: 4. Full Test Suite Execution (Vitest on Miniflare & PGlite)
         run: npx vitest run --fileParallelism=false
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}

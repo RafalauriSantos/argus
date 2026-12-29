@@ -40,8 +40,14 @@ export class PostgresStore {
   async upsertVacancy(input: VacancyInput): Promise<{ inserted: boolean; vacancyId: string }> {
     const published = input.publishedAt ? new Date(input.publishedAt).toISOString() : null;
 
-    // 1. Inserir ou atualizar na tabela de vagas
-    const [row] = await this.sql`
+    // 1. Inserir ou atualizar na tabela de vagas.
+    // O mesmo link pode voltar com título editado (outro fingerprint): é a mesma vaga.
+    const [sameUrl] = await this.sql`
+      UPDATE haadar.vacancies SET last_observed_at = NOW(), updated_at = NOW()
+      WHERE canonical_url = ${input.canonicalUrl} AND fingerprint <> ${input.fingerprint}
+      RETURNING id, FALSE AS inserted;
+    `;
+    const [row] = sameUrl ? [sameUrl] : await this.sql`
       INSERT INTO haadar.vacancies (
         id, canonical_url, title, organization, location, work_model,
         description_summary, published_at, fingerprint, first_observed_at, last_observed_at
@@ -85,7 +91,7 @@ export class PostgresStore {
         WHERE o.vacancy_id = ${vacancyId}::text AND o.query_id = ${input.queryId}::text
           AND o.source_id = ${input.sourceId}::text AND o.round_id IS NOT DISTINCT FROM r.id
       )
-      ON CONFLICT (vacancy_id, round_id, query_id, source_id) DO NOTHING;
+      ON CONFLICT DO NOTHING;
     `;
 
     return { inserted, vacancyId };

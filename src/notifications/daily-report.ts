@@ -1,3 +1,5 @@
+import { escapeHtml } from "./html";
+
 export interface DailyReportInput {
   vacanciesObserved: number;
   rejectionsCount: number;
@@ -20,7 +22,7 @@ export function formatDailyReportMessage(input: DailyReportInput): string {
   if (input.topRejectionReasons.length > 0) {
     lines.push("", "📉 <b>Principais Motivos de Filtro:</b>");
     for (const item of input.topRejectionReasons) {
-      lines.push(`• ${item.reason}: <b>${item.count}</b>x`);
+      lines.push(`• ${escapeHtml(item.reason)}: <b>${item.count}</b>x`);
     }
   }
 

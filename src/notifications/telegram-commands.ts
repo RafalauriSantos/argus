@@ -1,5 +1,6 @@
 import { PostgresStore } from "../storage/postgres-store";
 import { formatDailyReportMessage } from "./daily-report";
+import { escapeHtml } from "./html";
 
 /**
  * Normaliza o comando vindo do Telegram:
@@ -136,10 +137,10 @@ export function buildLatestDecisions(
     const time = formatLocalTime(item.timestamp);
     const src = friendlySource(item.source);
 
-    lines.push(`${statusIcon} <b>${item.title}</b> (${src})`);
+    lines.push(`${statusIcon} <b>${escapeHtml(item.title)}</b> (${src})`);
     lines.push(`   ${time} · ${decisionLabel}`);
     if (item.reason) {
-      lines.push(`   <i>Motivo: ${item.reason}</i>`);
+      lines.push(`   <i>Motivo: ${escapeHtml(item.reason)}</i>`);
     }
     lines.push("");
   }
@@ -173,7 +174,7 @@ export function buildProblems(reasons: Array<{ reason: string; count: number }>)
 
   const lines = ["⚠️ <b>Problemas — hoje</b>\n"];
   for (const item of reasons) {
-    lines.push(`• ${item.reason}: ${item.count} vez(es)`);
+    lines.push(`• ${escapeHtml(item.reason)}: ${item.count} vez(es)`);
   }
 
   return lines.join("\n");

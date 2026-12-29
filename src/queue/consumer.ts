@@ -112,6 +112,15 @@ export async function consumeMessage(input: ConsumerInput): Promise<ConsumeActio
             errorName: error instanceof Error ? error.name : "UnknownError",
             errorMessage: error instanceof Error ? error.message.slice(0, 300) : undefined,
           }));
+          await recordOperationalEvent(input.db, {
+            eventKey: `task:${input.task.id}:neon_ingest_failed:${input.queueAttempts}`,
+            eventType: "neon_ingest_failed",
+            roundId: input.task.roundId,
+            taskId: input.task.id,
+            queryId: input.task.queryId,
+            adapterId: input.task.adapterId,
+            payload: {},
+          });
         }
       }
       if (persistedObservation.originKind === "real") {
@@ -154,7 +163,6 @@ export async function consumeMessage(input: ConsumerInput): Promise<ConsumeActio
         }
       }
     }
-    if (ingestFailure) throw ingestFailure;
     for (const diagnostic of adapterResult.diagnostics) {
       await recordOperationalEvent(input.db, {
         eventKey: `task:${input.task.id}:diagnostic:${diagnostic.kind}:${input.queueAttempts}`,
@@ -174,6 +182,9 @@ export async function consumeMessage(input: ConsumerInput): Promise<ConsumeActio
       await completeTerminal(input, leaseToken, now, terminalKind, terminalKind, sourceHealthKey);
       return { action: "ack", outcome: "terminal", reason: terminalKind };
     }
+
+    // Depois dos diagnósticos terminais, para uma falha no banco não esconder bloqueio ou limite da fonte.
+    if (ingestFailure && !adapterResult.diagnostics.some((item) => item.kind === "throttled")) throw ingestFailure;
 
     const retryKind = adapterResult.diagnostics.find((item) =>
       item.kind === "retryable" || item.kind === "throttled"
